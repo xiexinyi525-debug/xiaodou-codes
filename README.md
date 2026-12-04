@@ -2,9 +2,15 @@
 
 小豆邀请码分享网站，唯一区别：**只罗列最近 1 小时内分享的邀请码**，过期自动消失。
 
-上游原项目：<https://github.com/qiangsi/xiaodou-codes>，线上地址：<https://qiangsi.github.io/xiaodou-codes/>
+## 🔗 链接
 
-本仓库为自建部署版本，地址：`https://<你的用户名>.github.io/xiaodou-codes/`
+| | 地址 |
+| --- | --- |
+| **线上站点** | https://xiexinyi525-debug.github.io/xiaodou-codes/ |
+| **本仓库** | https://github.com/xiexinyi525-debug/xiaodou-codes |
+| **上游原项目** | https://github.com/qiangsi/xiaodou-codes |
+
+本仓库是上游项目的自建部署版本：站点逻辑与爬虫完全沿用原项目，部署地址换成自己的 GitHub Pages。
 
 ## 特性
 
@@ -38,26 +44,74 @@ feed 条目结构：
 
 ## 部署（GitHub Pages）
 
-站点是纯静态文件，Pages 直接托管仓库内容即可，无需构建：
+站点是纯静态文件，Pages 直接托管仓库内容即可，无需构建。
 
-1. **开启 Pages**：仓库 → Settings → Pages → Source 选 `GitHub Actions`（推荐，部署走 `.github/workflows/pages.yml`），或选 `Deploy from a branch` 的 `main` / `root`。
-2. **开启 Actions**：Actions 页签确认 `crawl-codes` 工作流已启用（默认 5 分钟跑一次爬虫，有变化才提交 `data/codes.json`）。
-3. 首次部署完成后访问 `https://<你的用户名>.github.io/xiaodou-codes/`。
+本仓库当前的 Pages 配置：
 
-`crawl-codes` 提交 `data/codes.json` 后会触发 `deploy-pages` 重新发布，页面因此保持新鲜。
+- **Source**：`Deploy from a branch` → `main` / `/ (root)`（build_type 为 `legacy`）
+- **Actions**：`crawl-codes` 每 5 分钟跑一次爬虫；`pages.yml` 作为 `GitHub Actions` 模式的备选方案保留
 
-如果不想依赖 Actions 定时任务，也可以手动跑一次：
+刷新链路：`crawl-codes` 有变化时提交 `data/codes.json` → 触发 Pages 重新构建 → 线上站点拿到新数据。页面自身也会每 2 分钟拉一次 feed，所以即使构建有延迟也不会长时间显示旧数据。
+
+**重新部署到自己的账号**：
+
+```bash
+# 1. 建仓并推送
+gh repo create xiaodou-codes --public --source=. --remote=origin --push
+
+# 2. 开启 Pages（Source 选 main / root）
+gh api -X POST repos/<你的用户名>/xiaodou-codes/pages \
+  -f "source[branch]=main" -f "source[path]=/"
+
+# 3. 确认定时任务在跑
+gh workflow list -R <你的用户名>/xiaodou-codes
+```
+
+> ⚠️ 推送 `.github/workflows/*.yml` 需要 token 带 `workflow` scope。默认的 `repo` 权限会被 GitHub 拒绝（`refusing to allow an OAuth App to create or update workflow`）。用 `gh auth refresh -h github.com -s workflow` 补一次授权即可。
+
+手动跑一次爬虫：
 
 ```
 python3 crawler/crawl.py
 ```
 
-## 本地运行
+## 本地调试
 
-直接双击 `index.html`，或：
+**起个本地服务**（推荐，路径解析和线上完全一致）：
 
 ```
-python -m http.server 8418
+python3 -m http.server 8418
+```
+
+然后打开 <http://127.0.0.1:8418/>。也可以直接双击 `index.html`，但用 `file://` 打开时部分浏览器会拦截 `fetch`，feed 可能拉不到，调试时建议起服务。
+
+**常用调试开关**：
+
+| 需求 | 做法 |
+| --- | --- |
+| 校验码提取逻辑是否正常 | `python3 crawler/crawl.py --selftest`（跑内置用例，通过则打印 `selftest PASS`） |
+| 只跑某一个抓取源 | `python3 crawler/crawl.py --only=v2ex`（多个源用逗号分隔：`--only=v2ex,bing`） |
+| 换 feed 数据源 | `http://127.0.0.1:8418/?feed=xxx.json` |
+| 走 MQTT 测试通道 | `http://127.0.0.1:8418/?t=1`（topic 变为 `xdcodes-test/v1/pool`，不会污染正式码池） |
+| 补录需要登录才能看到的渠道 | 在 `crawler/manual.json` 里按 feed 条目格式写一条 |
+
+> `--only=` 会直接覆写 `data/codes.json`，调试时若只想看结果不想改文件，改用 `python3 -c "import crawler.crawl as c; print(c.run(only=['v2ex'], quiet=True))"`。
+
+**排查方向**：
+
+- 页面显示「码池暂时空了」→ 先看抓取时间是否在更新（页面顶部有「全网抓取时间」）。若停在旧时间，说明 Actions 没跑或 feed 拉取失败，按 `?feed=` 换源定位。
+- 右上角状态停在「正在连接 EMQX…」→ MQTT 未连通，页面会自动切到 HiveMQ → Mosquitto 容灾；全失败则只剩爬虫 feed 单源。
+- 想复现线上看到的某条码 → 看 `data/codes.json` 里对应条目的 `src`（来源）和 `su`（原帖链接），点进去能直接核对是不是被误过滤。
+
+**目录结构**：
+
+```
+index.html                    单文件前端（内联 mqtt.js）
+crawler/crawl.py              抓取器，纯标准库
+crawler/manual.json           人工补录快照（可选）
+data/codes.json               抓取结果 feed
+.github/workflows/crawl.yml   5 分钟定时抓取
+.github/workflows/pages.yml   Pages 备选发布方案
 ```
 
 ## 免责声明
