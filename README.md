@@ -2,7 +2,9 @@
 
 小豆邀请码分享网站，唯一区别：**只罗列最近 1 小时内分享的邀请码**，过期自动消失。
 
-线上地址：<https://qiangsi.github.io/xiaodou-codes/>
+上游原项目：<https://github.com/qiangsi/xiaodou-codes>，线上地址：<https://qiangsi.github.io/xiaodou-codes/>
+
+本仓库为自建部署版本，地址：`https://<你的用户名>.github.io/xiaodou-codes/`
 
 ## 特性
 
@@ -33,6 +35,22 @@ feed 条目结构：
 - 测试通道：`?t=1` 走 `xdcodes-test/v1/pool`，`?feed=xxx.json` 可换 feed 源
 
 **抓不到的渠道**：微博/小红书/抖音的搜索接口均有登录墙 + 反爬（实测 anonymous 全 403/432），只能靠必应收录页 + 人工快照兜底。
+
+## 部署（GitHub Pages）
+
+站点是纯静态文件，Pages 直接托管仓库内容即可，无需构建：
+
+1. **开启 Pages**：仓库 → Settings → Pages → Source 选 `GitHub Actions`（推荐，部署走 `.github/workflows/pages.yml`），或选 `Deploy from a branch` 的 `main` / `root`。
+2. **开启 Actions**：Actions 页签确认 `crawl-codes` 工作流已启用（默认 5 分钟跑一次爬虫，有变化才提交 `data/codes.json`）。
+3. 首次部署完成后访问 `https://<你的用户名>.github.io/xiaodou-codes/`。
+
+`crawl-codes` 提交 `data/codes.json` 后会触发 `deploy-pages` 重新发布，页面因此保持新鲜。
+
+如果不想依赖 Actions 定时任务，也可以手动跑一次：
+
+```
+python3 crawler/crawl.py
+```
 
 ## 本地运行
 
