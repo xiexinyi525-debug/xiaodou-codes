@@ -1,0 +1,35 @@
+name: crawl-codes
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # 每 5 分钟抓一轮（仅结果有变化时提交，节省 Pages 构建配额）
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: crawl-codes
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run crawler
+        run: python3 crawler/crawl.py
+
+      - name: Commit data/codes.json if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/codes.json
+          if git diff --cached --quiet; then
+            echo "no changes, skip commit"
+          else
+            git commit -m "crawl: update codes.json at $(date -u +'%Y-%m-%d %H:%M:%S') UTC"
+            git push
+          fi
